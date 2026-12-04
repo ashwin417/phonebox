@@ -394,6 +394,7 @@ const groups = {
   'task-runner': ['task'], 'dev-servers': ['server'], services: ['service'], 'workflow-runner': ['workflow'], 'script-pad': ['task', 'shortcut'],
   soundboard: ['sound'], radio: ['radio'], playlists: ['playlist'], 'plex-playlists': ['plex-playlist'], 'audio-routing': ['audio-route'],
   'external-mixer': ['mixer', 'mixer-mute'], 'midi-pad': ['midi'], 'osc-pad': ['osc'],
+  'phone-remote': ['phone-page'],
 };
 function actionsView(box, options, type) {
   const grid = h('div', 'deck-actions'); box.append(grid); let signature = '';

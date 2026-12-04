@@ -721,6 +721,53 @@ public sealed class ControlDeckTests
             Task.FromResult(respond(request));
     }
 
+    [Fact]
+    public async Task APhoneRemoteButtonSwitchesOnlyTheNamedPhone()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "phonebox-remote-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfgPath = Path.Combine(dir, "config.json");
+            File.WriteAllText(cfgPath, """
+                {
+                  "phones": [ { "id": "a1b2c3d4e5f6", "name": "Desk tablet" } ],
+                  "controls": {
+                    "actions": [
+                      { "id": "desk-music", "label": "Music", "kind": "phone-page", "target": "desk TABLET", "argument": "music" },
+                      { "id": "desk-next", "label": "Next", "kind": "phone-page", "target": "", "argument": "next" },
+                      { "id": "no-page", "label": "?", "kind": "phone-page", "target": "Desk tablet", "argument": "" }
+                    ]
+                  }
+                }
+                """);
+            var push = new PushStore(NullLogger<PushStore>.Instance, Path.Combine(dir, "events.json"));
+            using var deck = new ControlDeck(new ConfigStore(cfgPath), new FakeRadioDeckNative(), NullLogger<ControlDeck>.Instance, push: push);
+            var start = push.Since(0).LastOrDefault()?.Seq ?? 0;
+            Assert.True((await deck.Act("action", "desk-music", "", null, null, null, default)).Ok);
+            Assert.True((await deck.Act("action", "desk-next", "", null, null, null, default)).Ok);
+            Assert.False((await deck.Act("action", "no-page", "", null, null, null, default)).Ok);
+            var events = push.Since(start).Where(e => e.Kind == "goto").ToList();
+            Assert.Equal(2, events.Count);
+            Assert.Equal("a1b2c3d4e5f6", events[0].Data!.Value.GetProperty("phone").GetString());
+            Assert.Equal("music", events[0].Data!.Value.GetProperty("page").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, events[1].Data!.Value.GetProperty("phone").ValueKind);
+            Assert.Equal("next", events[1].Data!.Value.GetProperty("step").GetString());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void PhonesAreFoundByNameOrId()
+    {
+        var c = new AgentConfig { Phones = [new PhoneConfig { Id = "abc", Name = "Vivo" }] };
+        Assert.Equal("abc", c.PhoneIdFor("vivo"));
+        Assert.Equal("abc", c.PhoneIdFor("abc"));
+        Assert.Equal("zzz", c.PhoneIdFor(" zzz "));
+        Assert.Null(c.PhoneIdFor(""));
+        Assert.Null(c.PhoneIdFor(null));
+    }
+
     private sealed class FakeRadioDeckNative : IDeckNative
     {
         private readonly Lock _gate = new();

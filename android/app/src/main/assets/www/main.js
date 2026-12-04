@@ -1974,6 +1974,8 @@ export function handleEvent(e) {
   else if (e.kind === 'push' && e.data) applyPushChange(e.data);
   else if (e.kind === 'notify' && e.data) handleNotify(e.data);
   else if (e.kind === 'goto' && e.data) {
+    // a switch meant for another phone (a Phone remote button on the other one): not for this panel
+    if (e.data.phone && cfg.device && e.data.phone !== cfg.device) return;
     // "next" and "prev" are relative: the panel alone knows which page it shows, so they step without a queue (#616).
     // They carry e.data.step, not e.data.page: a page id called "next" or "prev" must keep working through the queue.
     if (e.data.step === 'next' || e.data.step === 'prev') stepPage(e.data.step);

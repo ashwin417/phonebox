@@ -664,13 +664,14 @@ app.MapPost("/api/notify", async (HttpRequest req, PushStore push) =>
 });
 
 // ?countdown=0 switches at once; otherwise the phone counts down like for a rule.
-app.MapPost("/api/goto/{page}", (string page, int? countdown, PushStore push) =>
-    Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { page, countdown = countdown is { } c ? Math.Clamp(c, 0, 30) : (int?)null }))));
+// ?phone= (a name from Settings › Phones, or an id) switches only that phone; without it every phone switches.
+app.MapPost("/api/goto/{page}", (string page, int? countdown, string? phone, PushStore push, ConfigStore cfg) =>
+    Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { page, countdown = countdown is { } c ? Math.Clamp(c, 0, 30) : (int?)null, phone = cfg.Get().PhoneIdFor(phone) }))));
 
 // "next" and "prev" are relative: only the phone knows which page it shows, and it clamps at the edges (#616).
 // The payload carries a "step" field, not a "page": a page id called "next" must keep meaning that page.
-app.MapPost("/api/goto/next", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "next" }))));
-app.MapPost("/api/goto/prev", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "prev" }))));
+app.MapPost("/api/goto/next", (string? phone, PushStore push, ConfigStore cfg) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "next", phone = cfg.Get().PhoneIdFor(phone) }))));
+app.MapPost("/api/goto/prev", (string? phone, PushStore push, ConfigStore cfg) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "prev", phone = cfg.Get().PhoneIdFor(phone) }))));
 
 app.MapPost("/api/refresh", (bool? reload, PushStore push) =>
 {
