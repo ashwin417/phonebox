@@ -592,6 +592,14 @@ Share what you copy between the Mac and the phone. It starts with the clipboard.
   copy. If PhoneBox is denied, macOS gives it no text, nothing you copy reaches the phone, and the Phone bridge card says
   so (the log gets one line too, without the text).
 - Needs macOS: on Windows and Linux the card is hidden and the agent answers the phone with 501.
+- **Files, both ways:** turn on **Settings › Phone bridge › Send and receive files** on the computer and **Send and receive
+  files with the Mac** on the phone's Phone bridge screen. On the phone, share a photo, video or any file (several at once
+  too) and choose **Send to Mac**: after you confirm, it goes to **Downloads/PhoneBox** on the computer (or the folder you
+  set), and a Mac shows a notification. On the computer, pick files under the switch and **Send to phone** (every phone, or
+  one): each phone with its switch on saves them in its own **Downloads/PhoneBox** and shows a notification you tap to open
+  the file. A script can do the same: `curl --data-binary @photo.jpg "http://127.0.0.1:8765/api/files/outbox?name=photo.jpg"`.
+  Up to 4 GB a file; files wait on the computer for 30 minutes, then they are deleted. Received files are saved, never opened.
+  Unlike the clipboard, files work on Windows and Linux too.
 - **The phone's music in Now playing (Android):** on the Phone bridge screen turn on **Show the phone's music in Now
   playing**. It is off by default and needs the app's **Notification access** (it reads the phone's media sessions, not
   your notifications). The widget then shows what the phone plays while the computer plays nothing, and its buttons

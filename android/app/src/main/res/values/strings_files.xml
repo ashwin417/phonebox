@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English only for now: the other languages fall back to these (kept out of strings.xml, which check-release.py requires in every language) -->
+<resources>
+    <!-- files between the phone and the computer (Phone bridge) -->
+    <string name="files_switch">Send and receive files with the Mac</string>
+    <string name="files_help">Share a photo, video or any file and choose Send to Mac. Files the Mac sends are saved in Downloads/PhoneBox. The Mac’s Settings › Phone bridge › files switch must be on too.</string>
+    <string name="files_channel">Files</string>
+    <string name="files_sending">Sending %1$s</string>
+    <string name="files_receiving">Receiving %1$s</string>
+    <string name="files_received_title">%1$s from your computer</string>
+    <string name="files_received_text">Saved in Downloads/PhoneBox. Tap to open.</string>
+    <string name="files_off">Files are off on the computer: turn them on in Settings › Phone bridge</string>
+    <string name="files_too_large">The file is too large (the limit is 4 GB)</string>
+    <plurals name="files_sent">
+        <item quantity="one">%d file sent to the computer</item>
+        <item quantity="other">%d files sent to the computer</item>
+    </plurals>
+    <plurals name="files_confirm_title">
+        <item quantity="one">Send %1$d file (%2$s) to the computer?</item>
+        <item quantity="other">Send %1$d files (%2$s) to the computer?</item>
+    </plurals>
+</resources>

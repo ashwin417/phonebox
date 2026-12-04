@@ -101,6 +101,7 @@ builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton<StockService>();
 // Phone bridge (macOS only): clipboard sharing with the paired phone. Every switch is off until Settings turns it on.
 builder.Services.AddSingleton<BridgeStream>();
+builder.Services.AddSingleton<FileBridge>(); // files both ways, on every system (Settings › Phone bridge › files)
 #if !WINDOWS
 if (OperatingSystem.IsMacOS())
 {

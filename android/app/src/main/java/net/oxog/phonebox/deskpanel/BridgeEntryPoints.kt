@@ -18,6 +18,7 @@ object BridgeEntryPoints {
     /** Syncs both clipboard entry points and the notification listener to their switches. Safe to call often. */
     fun update(context: Context) {
         setEnabled(context, BridgePrefs.clipboardEnabled(context))
+        setComponent(context.packageManager, ComponentName(context, SendFilesActivity::class.java), BridgePrefs.filesEnabled(context))
         setComponent(context.packageManager, ComponentName(context, PhoneNotificationListener::class.java),
             BridgePrefs.notificationsEnabled(context) || BridgePrefs.phoneMediaEnabled(context))
     }

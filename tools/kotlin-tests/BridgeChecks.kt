@@ -30,6 +30,24 @@ private fun shouldSendChecks() {
     check("16 385 emoji are over the limit", !BridgeClip.shouldSend("🌍".repeat(BridgeClip.MAX_BYTES / 4 + 1), false))
 }
 
+private fun fileChecks() {
+    val e = BridgeClip.parseFileEvent("""{"seq":4,"text":"{\"id\":\"0a1b\",\"name\":\"photo.jpg\",\"size\":2048,\"to\":null}"}""")
+    check("a file event gives its id, name and size", e != null && e.id == "0a1b" && e.name == "photo.jpg" && e.size == 2048L && e.to == null)
+    val to = BridgeClip.parseFileEvent("""{"seq":5,"text":"{\"id\":\"ff\",\"name\":\"a\",\"size\":1,\"to\":\"abc123\"}"}""")
+    check("a file event for one phone names it", to?.to == "abc123")
+    check("an id that is not hex is refused (it becomes part of a path)",
+        BridgeClip.parseFileEvent("""{"seq":5,"text":"{\"id\":\"../x\",\"name\":\"a\"}"}""") == null)
+    check("a bad frame is no file", BridgeClip.parseFileEvent("not json") == null)
+    check("a name loses its folders", FileNames.clean("../../etc/passwd") == "passwd")
+    check("a Windows path too", FileNames.clean("..\\a\\b.txt") == "b.txt")
+    check("no hidden names", FileNames.clean(".bashrc") == "bashrc")
+    check("reserved characters are replaced", FileNames.clean("a:b?.txt") == "a_b_.txt")
+    check("an empty name is file", FileNames.clean("") == "file" && FileNames.clean(null) == "file")
+    val long = FileNames.clean("a".repeat(300) + ".jpeg")
+    check("a long name keeps its extension", long.length == 120 && long.endsWith(".jpeg"))
+    check("a second copy is numbered", FileNames.numbered("photo.jpg", 2) == "photo (2).jpg" && FileNames.numbered("notes", 3) == "notes (3)")
+}
+
 private fun parseEventChecks() {
     check("a clipboard event gives its text", BridgeClip.parseEvent("clipboard", """{"seq":3,"text":"hello"}""") == "hello")
     check("escaped newlines come back as newlines", BridgeClip.parseEvent("clipboard", """{"seq":3,"text":"a\nb\r\nc\td"}""") == "a\nb\r\nc\td")
@@ -389,6 +407,7 @@ fun main() {
 
     shouldSendChecks()
     parseEventChecks()
+    fileChecks()
     requestBodyChecks()
     skipReasonChecks()
     resultChecks()

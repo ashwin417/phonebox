@@ -44,7 +44,7 @@ class ClipboardService : Service() {
      * AgentLink can itself save (moving an old pairing), and a restart nested in restartStream would leave two streams.
      */
     private val pairingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        main.post { if (wanted && BridgePrefs.clipboardEnabled(this)) restartStream() }
+        main.post { if (wanted && streamWanted(this)) restartStream() }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -62,7 +62,7 @@ class ClipboardService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!BridgePrefs.clipboardEnabled(this)) {
+        if (!streamWanted(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -119,6 +119,8 @@ class ClipboardService : Service() {
             when (event) {
                 "open" -> BridgePrefs.clipboardState = ClipboardState.RUNNING
                 "close" -> BridgePrefs.clipboardState = ClipboardState.WAITING
+                // a file the computer sends: fetched into Downloads/PhoneBox while the phone's files switch is on
+                "file" -> if (BridgePrefs.filesEnabled(this)) FileTransfer.onEvent(this, data, fresh.deviceId)
                 else -> BridgeClip.parseEvent(event, data)?.let { text ->
                     main.post { if (mine == generation && BridgePrefs.clipboardEnabled(this)) clipboard.setPrimaryClip(ClipData.newPlainText("PhoneBox", text)) }
                 }
@@ -191,11 +193,14 @@ class ClipboardService : Service() {
          */
         private val eventIds = AgentStream.EventIds()
 
+        /** The stream carries copied text and file notices: it is wanted while either switch is on. */
+        fun streamWanted(context: Context): Boolean = BridgePrefs.clipboardEnabled(context) || BridgePrefs.filesEnabled(context)
+
         /** Starts or stops the service to match the phone's switch. Safe to call often; a start reconnects a stream that is not connected. */
         fun sync(context: Context) {
             val app = context.applicationContext
             val intent = Intent(app, ClipboardService::class.java)
-            val clipOn = BridgePrefs.clipboardEnabled(app)
+            val clipOn = streamWanted(app)
             val anyOn = clipOn || BridgePrefs.notificationsEnabled(app)
             when (BridgeClip.syncAction(anyOn, BridgePrefs.live(app))) {
                 // for everyone who never turned the bridge on, and after the clean-up, "off" is nothing at all: no component is

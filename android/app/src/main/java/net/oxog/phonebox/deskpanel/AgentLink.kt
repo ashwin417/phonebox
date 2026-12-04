@@ -43,6 +43,9 @@ class AgentLink(private val context: Context) {
 
     enum class Route { USB, WIFI, NONE }
 
+    /** A request body streamed from a source instead of held in memory (a file): [write] is called once per attempt. */
+    class Upload(val length: Long, val write: (java.io.OutputStream) -> Unit)
+
     @Volatile var route: Route = Route.NONE
         private set
 
@@ -315,7 +318,7 @@ class AgentLink(private val context: Context) {
     private val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
     // Identifies this phone to the agent (several phones can show different pages): a short hash of the app-scoped
     // Android id, and the model name.
-    private val deviceId = MessageDigest.getInstance("SHA-256")
+    internal val deviceId = MessageDigest.getInstance("SHA-256")
         .digest((Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown").toByteArray())
         .take(6).joinToString("") { "%02x".format(it) }
     private val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".filter { it in ' '..'~' }.trim().take(40)
@@ -419,6 +422,17 @@ class AgentLink(private val context: Context) {
         return Reply(503, "application/json", ByteArrayInputStream("""{"error":"offline"}""".toByteArray()))
     }
 
+    /**
+     * POSTs a large body (a file) over USB, or Wi-Fi when USB is not there. A body that started to go out on one route is
+     * never sent again on the other: a cut transfer answers 504 like any POST whose outcome is unknown.
+     */
+    fun upload(pathAndQuery: String, body: Upload, contentType: String, readTimeoutMs: Int = 120_000): Reply {
+        usb("POST", pathAndQuery, readTimeoutMs, null, contentType, upload = body)?.let { route = Route.USB; return it }
+        wifi("POST", pathAndQuery, readTimeoutMs, null, contentType, upload = body)?.let { route = Route.WIFI; return it }
+        route = Route.NONE
+        return Reply(503, "application/json", ByteArrayInputStream("""{"error":"offline"}""".toByteArray()))
+    }
+
     private fun sendBridgeClipboard(path: String, body: ByteArray?, contentType: String?): Reply {
         val usbPin = UsbKey.pin(context)
         val paired = activePc()
@@ -507,13 +521,13 @@ class AgentLink(private val context: Context) {
         usb(method, pathAndQuery, readTimeout, null, null)
 
     private fun usb(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?,
-                    headers: Map<String, String> = emptyMap(), pin: String? = UsbKey.pin(context)): Reply? = try {
+                    headers: Map<String, String> = emptyMap(), pin: String? = UsbKey.pin(context), upload: Upload? = null): Reply? = try {
         if (pin == null || !usbWorthTrying(pin)) null
         else {
             val c = usbConnection(pathAndQuery, pin)
             c.connectTimeout = 400 // refused instantly when no adb reverse tunnel exists
             headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
-            val r = send(c, method, readTimeout, body, contentType)
+            val r = send(c, method, readTimeout, body, contentType, upload)
             // a POST cut off on the way says nothing good about the tunnel: the next request checks it again
             if (r.transportUnknown) usbHealth.unsure() else usbHealth.ok()
             if (r.code == 401) {
@@ -561,7 +575,7 @@ class AgentLink(private val context: Context) {
 
     /** Over Wi-Fi to the active computer, or to [target] when a caller must reach one particular computer. */
     private fun wifi(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?, target: Pc? = null,
-                     headers: Map<String, String> = emptyMap()): Reply? {
+                     headers: Map<String, String> = emptyMap(), upload: Upload? = null): Reply? {
         val pc = target ?: activePc() ?: return null
         val hosts = addresses(pc)
         val token = pc.token
@@ -586,8 +600,10 @@ class AgentLink(private val context: Context) {
                 c.connectTimeout = 1500
                 c.setRequestProperty("Authorization", "Bearer $token")
                 headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
-                val r = send(c, method, readTimeout, body, contentType)
+                val r = send(c, method, readTimeout, body, contentType, upload)
                 if (target == null) preferredHost = i
+                // a file that started to go out is not sent again to the next address
+                if (upload != null && r.transportUnknown) return r
                 return r
             } catch (e: Exception) {
                 // try the next address
@@ -601,8 +617,8 @@ class AgentLink(private val context: Context) {
     private fun send(c: HttpURLConnection, method: String, readTimeout: Int = 4000): Reply =
         send(c, method, readTimeout, null, null)
 
-    private fun send(c: HttpURLConnection, method: String, readTimeout: Int, body: ByteArray?, contentType: String?): Reply = try {
-        exchange(c, method, readTimeout, body, contentType)
+    private fun send(c: HttpURLConnection, method: String, readTimeout: Int, body: ByteArray?, contentType: String?, upload: Upload? = null): Reply = try {
+        exchange(c, method, readTimeout, body, contentType, upload)
     } catch (e: Exception) {
         // A failed request frees its socket now instead of when the garbage collector gets to it: on Android 6 each
         // TLS socket also holds two pipe descriptors, and the system's TLS code aborts the app once 1024 are open (#389).
@@ -610,7 +626,7 @@ class AgentLink(private val context: Context) {
         throw e
     }
 
-    private fun exchange(c: HttpURLConnection, method: String, readTimeout: Int, body: ByteArray?, contentType: String?): Reply {
+    private fun exchange(c: HttpURLConnection, method: String, readTimeout: Int, body: ByteArray?, contentType: String?, upload: Upload? = null): Reply {
         // every POST acts on the computer (a container restart, a Home Assistant switch, a macro): none may run twice
         val controlPost = method == "POST"
         c.instanceFollowRedirects = false
@@ -621,14 +637,14 @@ class AgentLink(private val context: Context) {
         if (webViewInfo.isNotEmpty()) c.setRequestProperty("X-PhoneBox-WebView", webViewInfo)
         if (webViewEngine.isNotEmpty()) c.setRequestProperty("X-PhoneBox-WebView-Engine", webViewEngine)
         // A workflow or service restart can take longer than a state poll.
-        c.readTimeout = if (controlPost) 30000 else readTimeout
+        c.readTimeout = if (upload != null) readTimeout else if (controlPost) 30000 else readTimeout
         c.useCaches = false
         if (method == "POST") {
             c.doOutput = true
-            if (contentType != null && body != null) c.setRequestProperty("Content-Type", contentType)
-            c.setFixedLengthStreamingMode(body?.size ?: 0)
+            if (contentType != null && (body != null || upload != null)) c.setRequestProperty("Content-Type", contentType)
+            if (upload != null) c.setFixedLengthStreamingMode(upload.length) else c.setFixedLengthStreamingMode(body?.size ?: 0)
             val output = c.outputStream
-            try { output.use { if (body != null) it.write(body) } }
+            try { output.use { if (upload != null) upload.write(it) else if (body != null) it.write(body) } }
             catch (_: java.io.IOException) { return unknownPost(c) }
         }
         val code = try { c.responseCode } catch (e: java.io.IOException) {
