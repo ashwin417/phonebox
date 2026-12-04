@@ -10,8 +10,9 @@ internal sealed class PortableDeckNative(
     MediaMonitor media,
     Func<bool, (string Kind, string Path)?>? findPlayer = null,
     PulseDeckAudio? pulse = null,
-    KdeBrightness? brightness = null,
-    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null) : IDeckNative
+    IDisplayBrightness? brightness = null,
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null,
+    MacDisplays? macDisplays = null) : IDeckNative
 {
     private const long PlayerCacheTtlMs = 15_000;
     private readonly Lock _gate = new();
@@ -50,11 +51,24 @@ internal sealed class PortableDeckNative(
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
         pulse?.Route(application, deviceId, ct);
-    /// <summary>KDE Plasma's displays (PowerDevil's brightness service); none elsewhere.</summary>
+    /// <summary>KDE Plasma's displays (PowerDevil's brightness service), a Mac's external monitors (m1ddc); none elsewhere.</summary>
     public IReadOnlyList<DeckMonitor> Monitors() => brightness?.List() ?? [];
     public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;
     public IReadOnlyList<DeckItem> PowerPlans() => [];
-    public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) => Task.FromResult(false);
+    /// <summary>
+    /// On a Mac: a monitor's input (m1ddc), a display profile (displayplacer), Siri and the Shortcuts app. Elsewhere none.
+    /// </summary>
+    public async Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct)
+    {
+        switch (kind)
+        {
+            case "monitor-input": return macDisplays?.Input(target, value) ?? false;
+            case "display-profile": return macDisplays is { CanArrange: true } d && d.Profile(argument ?? "");
+            case "siri": return await MacAssistant.AskSiriAsync(target, ct);
+            case "mac-shortcut": return MacAssistant.Shortcut(target);
+            default: return false;
+        }
+    }
     public Task<IReadOnlyList<DeckMedia>> Media(CancellationToken ct) => Task.FromResult<IReadOnlyList<DeckMedia>>(media.Snapshot() is { } m
         ? [new("current", m.App, m.Title, m.Playing, m.PosMs, m.DurMs, m.CanSeek, false, false, false, "None")] : []);
     public Task<bool> MediaAction(string id, string action, long value, CancellationToken ct) =>
