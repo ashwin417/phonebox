@@ -1,7 +1,8 @@
 namespace PhoneBox.Agent;
 
 /// <summary>One notification the phone's app reports. <paramref name="Category"/> is "call" (an incoming call), "missed_call", or anything else (a message or an app).</summary>
-public sealed record PhoneNotification(string Key, string App, string Package, string Title, string Text, string Category, long Time, byte[]? IconPng = null);
+public sealed record PhoneNotification(string Key, string App, string Package, string Title, string Text, string Category, long Time, byte[]? IconPng = null,
+    bool CanReply = false);
 
 /// <summary>The posting app's icon, as the phone sends it (base64 of a small PNG). Anything that is not a small PNG is ignored, never trusted.</summary>
 public static class NotificationIcon

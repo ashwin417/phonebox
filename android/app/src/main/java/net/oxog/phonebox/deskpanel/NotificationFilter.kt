@@ -16,6 +16,8 @@ data class NotificationInfo(
     val time: Long,
     /** The notification uses the CallStyle template, whatever its type (Samsung's in-call UI posts a ringing call as type "ongoing"). */
     val callStyle: Boolean = false,
+    /** The notification has a reply action with a text field (a message app): the computer may offer to answer it. */
+    val canReply: Boolean = false,
 )
 
 enum class Decision { SKIP, SEND, SEND_AS_MISSED_CALL }

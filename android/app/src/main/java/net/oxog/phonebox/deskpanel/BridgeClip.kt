@@ -38,6 +38,17 @@ object BridgeClip {
         return text?.takeIf { it.isNotEmpty() }
     }
 
+    /** A reply typed on the computer for one of this phone's notifications ("reply" event; its text is {"key","text","to"}). */
+    class ReplyEvent(val key: String, val text: String, val to: String?)
+
+    fun parseReplyEvent(data: String): ReplyEvent? {
+        val inner = Json(data).parseObject()?.get("text") as? String ?: return null
+        val o = Json(inner).parseObject() ?: return null
+        val key = (o["key"] as? String)?.takeIf { it.isNotEmpty() && it.length <= 512 } ?: return null
+        val text = (o["text"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        return ReplyEvent(key, text, o["to"] as? String)
+    }
+
     /** A file waiting on the computer ("file" event; its text is {"id","name","size","to"}). [to] null: for every phone. */
     class FileEvent(val id: String, val name: String, val size: Long, val to: String?)
 
@@ -63,18 +74,20 @@ object BridgeClip {
      * The body of POST /api/bridge/notification; [time] is when the phone posted it (milliseconds). [iconBase64] is the posting
      * app's icon as a small PNG in base64 (from [AppIcons]), shown by the Mac as the notification's picture; none is left out.
      */
-    fun notificationBody(key: String, app: String, pkg: String, title: String, text: String, category: String, time: Long, iconBase64: String? = null): String {
-        val body = notificationJson(key, app, pkg, title, text, category, time, iconBase64)
+    fun notificationBody(key: String, app: String, pkg: String, title: String, text: String, category: String, time: Long, iconBase64: String? = null,
+                         canReply: Boolean = false): String {
+        val body = notificationJson(key, app, pkg, title, text, category, time, iconBase64, canReply)
         // the agent refuses a notification request over 64 KiB (413) and the whole notification would be dropped: the icon (up to
         // about 40 KB) is only a picture, so a body that grows past the limit with it is sent without it
         if (iconBase64 == null || body.toByteArray(Charsets.UTF_8).size <= MAX_NOTIFICATION_BYTES) return body
-        return notificationJson(key, app, pkg, title, text, category, time, null)
+        return notificationJson(key, app, pkg, title, text, category, time, null, canReply)
     }
 
     /** The agent's limit for one POST /api/bridge/notification request (BridgeApi.MaxNotificationBytes). */
     const val MAX_NOTIFICATION_BYTES = 64 * 1024
 
-    private fun notificationJson(key: String, app: String, pkg: String, title: String, text: String, category: String, time: Long, iconBase64: String?): String =
+    private fun notificationJson(key: String, app: String, pkg: String, title: String, text: String, category: String, time: Long, iconBase64: String?,
+                                 canReply: Boolean = false): String =
         buildString(title.length + text.length + 120 + (iconBase64?.length ?: 0)) {
             fun field(name: String, value: String, last: Boolean = false) {
                 append('"').append(name).append("\":\"")
@@ -84,6 +97,7 @@ object BridgeClip {
             append('{')
             field("key", key); field("app", app); field("package", pkg); field("title", title); field("text", text); field("category", category)
             if (iconBase64 != null) append("\"icon\":\"").append(iconBase64).append("\",") // base64 holds nothing that needs escaping
+            if (canReply) append("\"canReply\":true,")
             append("\"time\":").append(time).append('}')
         }
 

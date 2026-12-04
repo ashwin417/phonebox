@@ -1078,6 +1078,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="bridgeNotifications" data-bind="bridge.notifications" aria-labelledby="bridgeNotificationsLabel"><span></span></label> <span id="bridgeNotificationsLabel" data-i18n="s.bridge.notifications">Show phone notifications on this Mac (calls, messages and the apps you choose on the phone)</span></div>
         <label class="check"><input type="checkbox" id="bridgeCopyCodes" data-bind="bridge.copyCodes"> <span data-i18n="s.bridge.copyCodes">Copy one-time codes from messages to this Mac's clipboard</span></label>
         <div class="row" style="margin-top:8px"><button class="btn sm" id="bridgeTest" onclick="bridgeTest()" data-i18n="s.bridge.test">Send a test notification</button></div>
+        <h4 style="margin:16px 0 6px">Messages</h4>
+        <p class="hint" style="margin:0 0 8px">Answer your phone's messages from here: messages from apps that have a reply field (SMS, WhatsApp, Telegram…) are listed while Show phone notifications is on. The reply is typed into the message's own reply field on the phone. Kept in memory only.</p>
+        <div id="bridgeMessages" class="stack-list"></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" onclick="bridgeLoadMessages()">Refresh</button></div>
         <div class="row" style="margin:12px 0 8px"><label class="switch"><input type="checkbox" id="bridgeFiles" data-bind="bridge.files" aria-labelledby="bridgeFilesLabel"><span></span></label> <span id="bridgeFilesLabel">Send and receive files with the phones (photos, videos, documents, up to 4 GB)</span></div>
         <div class="field" style="max-width:420px;margin-bottom:8px"><label for="bridgeFilesFolder">Save files from the phones in (empty = Downloads/PhoneBox)</label><input id="bridgeFilesFolder" type="text" data-bind="bridge.filesFolder" placeholder="~/Downloads/PhoneBox" autocomplete="off" spellcheck="false"></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><input type="file" id="bridgeFileInput" multiple><select id="bridgeFileTo" aria-label="Send to"><option value="">Every phone</option></select><button class="btn sm" id="bridgeFileSend" onclick="bridgeSendFiles()">Send to phone</button></div>
@@ -4184,9 +4188,32 @@ function renderClaudeAnswers() {
 // the code switch and the test button only mean something while the notification switch is on
 function renderBridge() {
   bridgeFillPhones();
+  bridgeLoadMessages();
   const on = !!(cfg.bridge && cfg.bridge.notifications);
   $('bridgeCopyCodes').disabled = !on;
   $('bridgeTest').disabled = !on;
+}
+// Messages: the phone's answerable messages, each with a reply box
+async function bridgeLoadMessages() {
+  const box = $('bridgeMessages'); if (!box) return;
+  let list = [];
+  try { list = await (await fetch('/api/messages')).json(); } catch { /* shown as empty */ }
+  if (!list.length) { box.replaceChildren(h('p', { class: 'hint' }, 'No messages to answer yet.')); return; }
+  box.replaceChildren(...list.map(m => {
+    const input = h('input', { type: 'text', placeholder: 'Reply…', maxlength: '2000', style: { flex: '1' } });
+    const send = async () => {
+      const text = input.value.trim(); if (!text) return;
+      const r = await fetch(`/api/messages/${encodeURIComponent(m.id)}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      const j = await r.json().catch(() => ({}));
+      toast(r.ok ? 'Reply sent to the phone' : j.error || 'Could not send', !r.ok);
+      if (r.ok) input.value = '';
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    return h('div', { style: { padding: '6px 0', borderBottom: '1px solid var(--line, #8883)' } },
+      h('div', {}, h('b', {}, m.title || m.app), ' ', h('small', { class: 'hint' }, m.app + ' · ' + new Date(m.time).toLocaleTimeString())),
+      h('div', { style: { margin: '2px 0 6px', whiteSpace: 'pre-wrap' } }, m.text),
+      h('div', { class: 'row', style: { gap: '6px' } }, input, h('button', { class: 'btn sm', onclick: send }, 'Reply')));
+  }));
 }
 // Files to the phones: each goes to the local outbox; a phone with "Receive files" on fetches it within seconds
 async function bridgeFillPhones() {

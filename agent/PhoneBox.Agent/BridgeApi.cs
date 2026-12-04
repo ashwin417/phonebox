@@ -63,6 +63,17 @@ internal static class BridgeApi
             Results.Json((ctx.RequestServices.GetService<FileBridge>()?.Outbox() ?? []).Select(f => new { f.Id, f.Name, f.Size, f.To, f.AtMs })));
         app.MapDelete("/api/files/outbox/{id}", (string id, HttpContext ctx) =>
             ctx.RequestServices.GetService<FileBridge>()?.Remove(id) == true ? Results.Ok(new { ok = true }) : Results.Json(new { error = "no such file" }, statusCode: 404));
+        // Messages: the answerable phone messages and a reply to one (local only: outside /api/bridge, not on the Wi-Fi allow-list)
+        app.MapGet("/api/messages", (HttpContext ctx) =>
+            Results.Json((ctx.RequestServices.GetService<MessageInbox>()?.List() ?? []).Select(m => new { m.Id, m.App, m.Title, m.Text, m.Time })));
+        app.MapPost("/api/messages/{id}/reply", async (string id, HttpContext ctx) =>
+        {
+            if (ctx.RequestServices.GetService<MessageInbox>() is not { } inbox) return Results.Json(new { error = "not supported on this system" }, statusCode: 501);
+            var (text, error) = await ReadClipboardBody(ctx.Request); // the same {"text": "..."} body
+            if (error is not null) return BodyError(error);
+            var (status, refused) = inbox.Reply(id, text);
+            return refused is null ? Results.Ok(new { ok = true }) : Results.Json(new { error = refused }, statusCode: status);
+        });
         app.MapGet("/api/bridge/stream", async (HttpContext ctx, ConfigStore cfg, BridgeStream bridge, IHostApplicationLifetime life) =>
         {
             // what the request came with, so the open stream can be checked again with exactly that (see StreamAsync)
@@ -109,7 +120,12 @@ internal static class BridgeApi
         var (notification, error) = await ReadNotificationBody(ctx.Request);
         if (error is not null) return BodyError(error);
         if (!authorized()) return Results.Json(new { error = "not allowed here" }, statusCode: 403);
-        return PostNotification(bridge, notification, DeviceId(ctx.Request.Headers["X-PhoneBox-Device"]));
+        var device = DeviceId(ctx.Request.Headers["X-PhoneBox-Device"]);
+        var result = PostNotification(bridge, notification, device);
+        // an answerable message is also kept for Messages (Settings › Phone bridge), in memory only
+        if (notification is not null && result is IStatusCodeHttpResult { StatusCode: 200 })
+            ctx.RequestServices?.GetService<MessageInbox>()?.Add(notification, device);
+        return result;
     }
 
     private static bool Authorized(RequestGate gate, HttpContext ctx) =>
@@ -198,7 +214,8 @@ internal static class BridgeApi
             if (string.IsNullOrEmpty(key) || (title.Length == 0 && text.Length == 0)) return null;
             var time = root.TryGetProperty("time", out var tv) && tv.ValueKind == JsonValueKind.Number && tv.TryGetInt64(out var t) ? t : 0;
             var category = Str("category") is { Length: > 0 and <= 32 } c ? c : "message";
-            return new PhoneNotification(key.Length > 128 ? key[..128] : key, Str("app") ?? "", Str("package") ?? "", title, text, category, time, NotificationIcon.TryDecode(Str("icon")));
+            var canReply = root.TryGetProperty("canReply", out var cr) && cr.ValueKind == JsonValueKind.True;
+            return new PhoneNotification(key.Length > 128 ? key[..128] : key, Str("app") ?? "", Str("package") ?? "", title, text, category, time, NotificationIcon.TryDecode(Str("icon")), canReply);
         });
 
     public static IResult PostNotification(NotificationBridge? bridge, PhoneNotification? notification, string? deviceId)
@@ -244,7 +261,8 @@ internal static class BridgeApi
         && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
     /// <summary>The bridge stream follows the clipboard and files switches: when both are off a new connection is refused and an open one ends.</summary>
-    public static bool StreamAllowed(ConfigStore config) => config.Get().Bridge.Clipboard || config.Get().Bridge.Files;
+    public static bool StreamAllowed(ConfigStore config) =>
+        config.Get().Bridge is var b && (b.Clipboard || b.Files || b.Notifications); // notifications: replies typed on the computer
 
     /// <summary>How often an open stream looks at the switch and the phone's key on its own, apart from every pass of its loop.</summary>
     private const int SwitchCheckMs = 500;

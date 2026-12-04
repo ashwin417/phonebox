@@ -30,6 +30,14 @@ private fun shouldSendChecks() {
     check("16 385 emoji are over the limit", !BridgeClip.shouldSend("🌍".repeat(BridgeClip.MAX_BYTES / 4 + 1), false))
 }
 
+private fun replyChecks() {
+    val r = BridgeClip.parseReplyEvent("""{"seq":9,"text":"{\"key\":\"0|com.app|7|null\",\"text\":\"on my way\",\"to\":\"vivo01\"}"}""")
+    check("a reply event gives its key, text and phone", r != null && r.key == "0|com.app|7|null" && r.text == "on my way" && r.to == "vivo01")
+    check("an empty reply is nothing", BridgeClip.parseReplyEvent("""{"seq":9,"text":"{\"key\":\"k\",\"text\":\"  \"}"}""") == null)
+    check("an answerable notification says so", BridgeClip.notificationBody("k", "A", "p", "t", "x", "message", 1, canReply = true).contains("\"canReply\":true"))
+    check("another does not", !BridgeClip.notificationBody("k", "A", "p", "t", "x", "message", 1).contains("canReply"))
+}
+
 private fun fileChecks() {
     val e = BridgeClip.parseFileEvent("""{"seq":4,"text":"{\"id\":\"0a1b\",\"name\":\"photo.jpg\",\"size\":2048,\"to\":null}"}""")
     check("a file event gives its id, name and size", e != null && e.id == "0a1b" && e.name == "photo.jpg" && e.size == 2048L && e.to == null)
@@ -408,6 +416,7 @@ fun main() {
     shouldSendChecks()
     parseEventChecks()
     fileChecks()
+    replyChecks()
     requestBodyChecks()
     skipReasonChecks()
     resultChecks()

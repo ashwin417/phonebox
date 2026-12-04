@@ -121,6 +121,11 @@ class ClipboardService : Service() {
                 "close" -> BridgePrefs.clipboardState = ClipboardState.WAITING
                 // a file the computer sends: fetched into Downloads/PhoneBox while the phone's files switch is on
                 "file" -> if (BridgePrefs.filesEnabled(this)) FileTransfer.onEvent(this, data, fresh.deviceId)
+                // a reply typed on the computer to one of this phone's message notifications
+                "reply" -> BridgeClip.parseReplyEvent(data)?.let { r ->
+                    if (BridgePrefs.notificationsEnabled(this) && (r.to == null || r.to == fresh.deviceId))
+                        main.post { if (mine == generation) PhoneNotificationListener.reply(r.key, r.text) }
+                }
                 else -> BridgeClip.parseEvent(event, data)?.let { text ->
                     main.post { if (mine == generation && BridgePrefs.clipboardEnabled(this)) clipboard.setPrimaryClip(ClipData.newPlainText("PhoneBox", text)) }
                 }
@@ -194,7 +199,8 @@ class ClipboardService : Service() {
         private val eventIds = AgentStream.EventIds()
 
         /** The stream carries copied text and file notices: it is wanted while either switch is on. */
-        fun streamWanted(context: Context): Boolean = BridgePrefs.clipboardEnabled(context) || BridgePrefs.filesEnabled(context)
+        fun streamWanted(context: Context): Boolean =
+            BridgePrefs.clipboardEnabled(context) || BridgePrefs.filesEnabled(context) || BridgePrefs.notificationsEnabled(context)
 
         /** Starts or stops the service to match the phone's switch. Safe to call often; a start reconnects a stream that is not connected. */
         fun sync(context: Context) {

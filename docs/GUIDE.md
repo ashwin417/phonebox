@@ -592,6 +592,11 @@ Share what you copy between the Mac and the phone. It starts with the clipboard.
   copy. If PhoneBox is denied, macOS gives it no text, nothing you copy reaches the phone, and the Phone bridge card says
   so (the log gets one line too, without the text).
 - Needs macOS: on Windows and Linux the card is hidden and the agent answers the phone with 501.
+- **Answer messages from the Mac:** with notifications on, messages from apps that have a reply field (SMS, WhatsApp,
+  Telegram and the like) are listed under **Settings › Phone bridge › Messages**. Type a reply and press Enter: the phone
+  puts it in that message's own reply field and sends it, as if you had answered from the notification. Only a message
+  still showing on the phone can be answered. The list is kept in memory only and is forgotten when notifications are
+  turned off.
 - **Files, both ways:** turn on **Settings › Phone bridge › Send and receive files** on the computer and **Send and receive
   files with the Mac** on the phone's Phone bridge screen. On the phone, share a photo, video or any file (several at once
   too) and choose **Send to Mac**: after you confirm, it goes to **Downloads/PhoneBox** on the computer (or the folder you
