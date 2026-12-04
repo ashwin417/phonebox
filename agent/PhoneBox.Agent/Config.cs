@@ -115,6 +115,19 @@ public sealed class AgentConfig
 
     /// <summary>The home page a device chose for itself, if that page is enabled and among the ones it shows; null
     /// otherwise, so a disabled one falls back to the global home page (the panel drops disabled pages before it looks).</summary>
+    /// <summary>
+    /// A phone named in Settings › Phones by its name (any case) or its id; another non-empty value is taken as an id (a phone
+    /// that has not been named yet). Null for nothing, which means every phone.
+    /// </summary>
+    public string? PhoneIdFor(string? idOrName)
+    {
+        var v = idOrName?.Trim();
+        if (string.IsNullOrEmpty(v)) return null;
+        return Phones.FirstOrDefault(p => p.Id == v)?.Id
+            ?? Phones.FirstOrDefault(p => string.Equals(p.Name?.Trim(), v, StringComparison.OrdinalIgnoreCase))?.Id
+            ?? v;
+    }
+
     public string? HomePageFor(string? deviceId)
     {
         var home = Phones.FirstOrDefault(p => p.Id == deviceId)?.HomePage;
@@ -139,6 +152,8 @@ public sealed class AgentConfig
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
         homePage = HomePageFor(deviceId),
+        // this phone's own id, so the panel can tell a page switch meant for another phone (Phone remote) from one for itself
+        device = deviceId,
         wallpaperRev = wallpaperRev?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         pages = PagesFor(deviceId).Select(p => new
         {

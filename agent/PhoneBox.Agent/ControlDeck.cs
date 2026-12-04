@@ -696,6 +696,18 @@ public sealed partial class ControlDeck : BackgroundService
                     if (res.Ok) StopAllRadios(clearLast: true);
                     return res;
                 }, ct);
+            case "phone-page":
+                // Phone remote: one phone's button switches another phone (Target: its name or id; empty = every phone) to a
+                // page (Argument: an id, a 1-based number, next or prev), at once, like a macro's page: step
+                if (_push is null) return new(false, "Unavailable");
+                var page = (action.Argument ?? "").Trim();
+                if (page.Length == 0) return new(false, "Choose a page in the control's Argument");
+                var phone = _config.Get().PhoneIdFor(action.Target);
+                var step = page.ToLowerInvariant();
+                _push.Emit("goto", step is "next" or "prev"
+                    ? JsonSerializer.SerializeToElement(new { step, phone })
+                    : JsonSerializer.SerializeToElement(new { page, countdown = 0, now = true, phone }));
+                return new(true);
             case "audio-route": return await RouteAudio(action, ct);
             case "mixer": case "mixer-mute": return MixerAction(action, value);
             default:

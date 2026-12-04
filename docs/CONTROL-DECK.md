@@ -186,3 +186,11 @@ loses its response, the app reports an unknown result rather than retrying a pos
 - Destructive power actions require an explicit hold/confirmation interaction. Device controls use the actual
   selected device identity. Push-to-talk must restore the previous microphone state after release, disconnect or timeout.
 - Live validation must preserve the user's active work and restore temporary audio changes.
+
+## Phone remote: one phone switches another
+
+With two phones (one in your hand, one on the desk as a panel), name them under **Settings › Phones**, then add Control
+Deck bindings of kind `phone-page`: **Target** is the desk phone's name (empty = every phone) and **Argument** a page id,
+a number (1 = first), `next` or `prev`. Put them on the hand phone with the **Phone remote** widget: a tap switches only
+the desk phone, at once. Scripts can do the same with `POST /api/goto/{page}?phone=Desk%20tablet` (also `/api/goto/next`
+and `/api/goto/prev`).
