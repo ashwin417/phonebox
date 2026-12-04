@@ -221,6 +221,8 @@ internal static class BridgeApi
         using var wake = new SemaphoreSlim(0);
         void OnEmit() { try { wake.Release(); } catch (ObjectDisposedException) { } }
         bridge.Emitted += OnEmit;
+        var presence = ctx.RequestServices?.GetService<PresenceMonitor>(); // a test's bare context has no services
+        presence?.Connected(device);
         try
         {
             var (seq, replay) = bridge.Resume(LastEventId(ctx.Request.Headers["Last-Event-ID"]), device);
@@ -252,7 +254,7 @@ internal static class BridgeApi
         }
         catch (OperationCanceledException) { }
         catch (IOException) { } // the phone went away in the middle of a write
-        finally { bridge.Emitted -= OnEmit; }
+        finally { bridge.Emitted -= OnEmit; presence?.Disconnected(device); }
     }
 
     /// <summary>

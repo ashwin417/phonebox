@@ -115,6 +115,19 @@ public sealed class AgentConfig
 
     /// <summary>The home page a device chose for itself, if that page is enabled and among the ones it shows; null
     /// otherwise, so a disabled one falls back to the global home page (the panel drops disabled pages before it looks).</summary>
+    /// <summary>
+    /// A phone named in Settings › Phones by its name (any case) or its id; another non-empty value is taken as an id (a phone
+    /// that has not been named yet). Null for nothing.
+    /// </summary>
+    public string? PhoneIdFor(string? idOrName)
+    {
+        var v = idOrName?.Trim();
+        if (string.IsNullOrEmpty(v)) return null;
+        return Phones.FirstOrDefault(p => p.Id == v)?.Id
+            ?? Phones.FirstOrDefault(p => string.Equals(p.Name?.Trim(), v, StringComparison.OrdinalIgnoreCase))?.Id
+            ?? v;
+    }
+
     public string? HomePageFor(string? deviceId)
     {
         var home = Phones.FirstOrDefault(p => p.Id == deviceId)?.HomePage;
@@ -665,6 +678,15 @@ public sealed class BridgeConfig
 
     /// <summary>Put a one-time code found in a message on this computer's clipboard. Does nothing unless <see cref="Notifications"/> is on.</summary>
     public bool CopyCodes { get; set; }
+
+    /// <summary>A phone (its name in Settings › Phones, or id) whose leaving locks this computer; empty = off. See PresenceMonitor.</summary>
+    public string LockWhenAway { get; set; } = "";
+
+    /// <summary>How long the phone must be gone before the computer locks (10 s to an hour).</summary>
+    public int AwaySeconds { get; set; } = 60;
+
+    /// <summary>Wake the display when the phone comes back.</summary>
+    public bool WakeOnReturn { get; set; } = true;
 
     /// <summary>True when codes are really copied: both switches on. Computed, never written to the config file.</summary>
     [JsonIgnore]

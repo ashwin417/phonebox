@@ -56,7 +56,8 @@ internal sealed class PortableDeckNative(
     public bool Brightness(string id, int value) => brightness?.Set(id, value) ?? false;
     public IReadOnlyList<DeckItem> PowerPlans() => [];
     /// <summary>
-    /// On a Mac: a monitor's input (m1ddc), a display profile (displayplacer), Siri and the Shortcuts app. Elsewhere none.
+    /// On a Mac: a monitor's input (m1ddc), a display profile (displayplacer), Siri, the Shortcuts app, lock, sleep and
+    /// display off. Elsewhere none.
     /// </summary>
     public async Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct)
     {
@@ -66,6 +67,9 @@ internal sealed class PortableDeckNative(
             case "display-profile": return macDisplays is { CanArrange: true } d && d.Profile(argument ?? "");
             case "siri": return await MacAssistant.AskSiriAsync(target, ct);
             case "mac-shortcut": return MacAssistant.Shortcut(target);
+            case "mac-lock": return MacPower.Lock();
+            case "mac-sleep": return MacPower.Sleep();
+            case "mac-display-off": return MacPower.DisplayOff();
             default: return false;
         }
     }
