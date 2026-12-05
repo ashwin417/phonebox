@@ -36,7 +36,7 @@ internal static class BridgeApi
             PostTestNotification(ctx.RequestServices.GetService<NotificationBridge>(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         // files: a phone sends one (the body is the file), fetches one from the outbox, and says it has it
         // (FileBridge is looked up, not injected: a host without it, like a test's, answers 501 instead of failing every endpoint)
-        app.MapPost("/api/bridge/file", (HttpContext ctx) => PostFileAsync(ctx, ctx.RequestServices.GetService<FileBridge>(), () => Authorized(gate, ctx)));
+        app.MapPost("/api/bridge/file", (HttpContext ctx, ConfigStore _) => PostFileAsync(ctx, ctx.RequestServices.GetService<FileBridge>(), () => Authorized(gate, ctx)));
         app.MapGet("/api/bridge/file/{id}", (string id, HttpContext ctx) =>
         {
             if (!Authorized(gate, ctx)) return Results.Json(new { error = "not allowed here" }, statusCode: 403);

@@ -129,6 +129,20 @@ public sealed class BridgeGateTests : IAsyncLifetime
     private async Task<HttpResponseMessage> OpenStream(string via, string? key, string path = "/api/bridge/stream") =>
         await _http!.SendAsync(Message(HttpMethod.Get, Url(via, path), key), HttpCompletionOption.ResponseHeadersRead);
 
+    // ---- files ----
+
+    [Fact]
+    public async Task AFileUploadAnswersWithItsRealStatus()
+    {
+        // this host has no FileBridge: the phone must hear 501, not an empty 200 that it would take for "sent"
+        // (a lambda taking only HttpContext binds as a RequestDelegate, and the IResult it returns is never written)
+        using var m = Message(HttpMethod.Post, Url("usb", "/api/bridge/file?name=a.txt"), UsbKey);
+        m.Content = new ByteArrayContent("hello"u8.ToArray());
+        using var res = await _http!.SendAsync(m);
+        Assert.Equal(HttpStatusCode.NotImplemented, res.StatusCode);
+        Assert.Contains("not supported", await res.Content.ReadAsStringAsync());
+    }
+
     // ---- the local port ----
 
     [Theory]
