@@ -62,7 +62,7 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
             {
                 if (AskSiri is null) return (501, "Ask Siri works only when the computer is a Mac");
                 return await AskSiri(line, ct) ? (200, null)
-                    : (500, "Siri did not open: turn on Type to Siri in System Settings › Accessibility › Siri");
+                    : (500, "Siri did not come up (is the Mac locked?), or Type to Siri is off: System Settings › Accessibility › Siri");
             }
             // a trailing space keeps the next dictation from running into this one
             if (!TypeText(enter ? line : line + " ", ct)) return (500, "the computer refused the typing");

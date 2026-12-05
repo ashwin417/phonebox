@@ -16,7 +16,7 @@ public sealed class MacDisplaysTests
             calls.Add(line);
             return line switch
             {
-                "display list" => List,
+                "display list detailed" => List,
                 "display 1 get luminance" => "65\n",
                 "display 2 get luminance" => "no answer",
                 _ when line.Contains(" set ") => "",
@@ -69,6 +69,23 @@ public sealed class MacDisplaysTests
         Assert.Equal([("1", "Display 1")], MacDisplays.ParseList("[1] (37D8832A-2D66-02CA-B9F7-8F30A301B230)"));
         Assert.Equal([("3", "BenQ")], MacDisplays.ParseList("garbage\n[3] BenQ\n"));
         Assert.Empty(MacDisplays.ParseList(null));
+    }
+
+    [Fact]
+    public void LeavesOutAppleDisplaysThatTakeNoDdc()
+    {
+        // m1ddc 1.3 on a MacBook with one Dell attached: the built-in panel is listed as "Unknown Display", vendor Apple
+        const string detailed = """
+            [1] Unknown Display (37D8832A-2D66-02CA-B9F7-8F30A301B230)
+             - Product name:  Unknown Display
+             - Manufacturer:  00-10-fa
+             - Vendor:        1552 (0x0610)
+             - Model:         41059 (0xa063)
+            [2] DELL U2723QE (5E1D3C9B-1111-2222-3333-444455556666)
+             - Product name:  DELL U2723QE
+             - Vendor:        4268 (0x10ac)
+            """;
+        Assert.Equal([("2", "DELL U2723QE")], MacDisplays.ParseList(detailed));
     }
 
     [Fact]

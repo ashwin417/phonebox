@@ -8,7 +8,9 @@ namespace PhoneBox.Agent;
 /// Brightness and input switching go through <c>m1ddc</c> (DDC/CI on Apple silicon, <c>brew install m1ddc</c>); the
 /// arrangement, resolution and mirroring of a Display profile through <c>displayplacer</c>
 /// (<c>brew install displayplacer</c>). Without the tool the feature lists nothing and its actions report unavailable.
-/// The built-in display is not DDC: m1ddc does not list it, so it is not offered here.
+/// The built-in display (and an Apple Studio / Pro Display) is not DDC: m1ddc lists it anyway, as "Unknown Display", so
+/// displays made by Apple (vendor 0x0610 in <c>m1ddc display list detailed</c>) are left out. m1ddc crashes while the
+/// screens sleep; its missing output then lists nothing.
 /// </summary>
 internal sealed partial class MacDisplays(Func<IReadOnlyList<string>, string?> m1ddc, Func<IReadOnlyList<string>, bool>? displayplacer)
     : IDisplayBrightness
@@ -28,7 +30,7 @@ internal sealed partial class MacDisplays(Func<IReadOnlyList<string>, string?> m
     public IReadOnlyList<DeckMonitor> List()
     {
         var list = new List<DeckMonitor>();
-        foreach (var (number, name) in ParseList(m1ddc(["display", "list"])))
+        foreach (var (number, name) in ParseList(m1ddc(["display", "list", "detailed"])))
             list.Add(new DeckMonitor(Prefix + number, name, Luminance(number), 0, 0, 0));
         return list;
     }
@@ -72,16 +74,32 @@ internal sealed partial class MacDisplays(Func<IReadOnlyList<string>, string?> m
     {
         if (!id.StartsWith(Prefix, StringComparison.Ordinal)) return null;
         var n = id[Prefix.Length..];
-        return Digits().IsMatch(n) && ParseList(m1ddc(["display", "list"])).Any(d => d.Number == n) ? n : null;
+        return Digits().IsMatch(n) && ParseList(m1ddc(["display", "list", "detailed"])).Any(d => d.Number == n) ? n : null;
     }
 
-    /// <summary>Lines like <c>[1] DELL U2723QE (37D8832A-2D66-02CA-B9F7-8F30A301B230)</c>.</summary>
+    /// <summary>Apple's vendor id: its panels (built-in, Studio Display, Pro Display XDR) take no DDC/CI.</summary>
+    private const string AppleVendor = "1552";
+
+    /// <summary>
+    /// Lines like <c>[1] DELL U2723QE (37D8832A-2D66-02CA-B9F7-8F30A301B230)</c>, each followed in the detailed list by
+    /// lines like <c> - Vendor:        1552 (0x0610)</c>. A display whose vendor is Apple's is skipped.
+    /// </summary>
     internal static List<(string Number, string Name)> ParseList(string? output)
     {
         var list = new List<(string, string)>();
+        var apple = new HashSet<string>(StringComparer.Ordinal);
+        string? current = null;
         foreach (var line in (output ?? "").Split('\n'))
+        {
             if (ListLine().Match(line.Trim()) is { Success: true } m)
-                list.Add((m.Groups[1].Value, m.Groups[2].Value.Trim() is { Length: > 0 } name ? name : "Display " + m.Groups[1].Value));
+            {
+                current = m.Groups[1].Value;
+                list.Add((current, m.Groups[2].Value.Trim() is { Length: > 0 } name ? name : "Display " + current));
+            }
+            else if (current is not null && VendorLine().Match(line) is { Success: true } v && v.Groups[1].Value == AppleVendor)
+                apple.Add(current);
+        }
+        list.RemoveAll(d => apple.Contains(d.Item1));
         return list;
     }
 
@@ -99,6 +117,8 @@ internal sealed partial class MacDisplays(Func<IReadOnlyList<string>, string?> m
 
     [GeneratedRegex(@"^\[(\d{1,2})\]\s*(.*?)(?:\s*\([0-9A-Fa-f-]{8,}\))?$")]
     private static partial Regex ListLine();
+    [GeneratedRegex(@"^\s*-\s*Vendor:\s*(\d+)")]
+    private static partial Regex VendorLine();
     [GeneratedRegex(@"^\d{1,2}$")]
     private static partial Regex Digits();
     [GeneratedRegex("\"([^\"]*)\"|(\\S+)")]
