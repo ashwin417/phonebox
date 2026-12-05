@@ -141,7 +141,8 @@ class PhoneNotificationListener : NotificationListenerService() {
     private fun enqueue(app: Context, info: NotificationInfo, sendKey: String, shown: String, category: String,
                         mark: Int, queuedAt: Long, generation: Int? = null) {
         // cut here, as the agent does: a long email in a BigText notification must arrive shortened, not be refused whole
-        val body = BridgeClip.notificationBody(sendKey, label(shown), shown, BridgeClip.cut(info.title, 200), BridgeClip.cut(info.text, 2000), category, info.time, AppIcons.base64(applicationContext, shown))
+        val body = BridgeClip.notificationBody(sendKey, label(shown), shown, BridgeClip.cut(info.title, 200), BridgeClip.cut(info.text, 2000), category, info.time, AppIcons.base64(applicationContext, shown),
+            canReply = category == "message" && info.canReply)
         val queued = synchronized(queue) {
             (generation == null || callGeneration.get() == generation) &&
                 queue.addIfCurrent(NotificationDelivery.Pending(shown, body), mark, queuedAt)
@@ -182,7 +183,27 @@ class PhoneNotificationListener : NotificationListenerService() {
             groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             category = n.category, callStyleIncoming = callStyleIncoming, hasAnswerAction = answerAction,
             title = title, text = text, time = sbn.postTime, callStyle = callStyle,
+            canReply = Build.VERSION.SDK_INT >= 24 && replyAction(n) != null,
         )
+    }
+
+    /** The notification's reply action: one with a free-text field (RemoteInput), as messaging apps post. */
+    private fun replyAction(n: Notification): Notification.Action? =
+        n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+
+    /**
+     * Answers a notification with [text] as if typed in its own reply field: fills the action's RemoteInput and fires it.
+     * Only a notification still showing, and only its reply action; nothing else is ever triggered.
+     */
+    private fun replyTo(key: String, text: String): Boolean {
+        if (Build.VERSION.SDK_INT < 24) return false
+        val sbn = try { activeNotifications?.firstOrNull { it.key == key } } catch (_: Exception) { null } ?: return false
+        val action = replyAction(sbn.notification) ?: return false
+        val inputs = action.remoteInputs?.filter { it.allowFreeFormInput } ?: return false
+        val results = android.os.Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
+        val fill = android.content.Intent()
+        android.app.RemoteInput.addResultsToIntent(inputs.toTypedArray(), fill, results)
+        return try { action.actionIntent.send(applicationContext, 0, fill); true } catch (_: Exception) { false }
     }
 
     private fun label(pkg: String): String = try {
@@ -206,6 +227,9 @@ class PhoneNotificationListener : NotificationListenerService() {
 
         /** The connected listener, for the switch to ask it to look for the calls already in progress. */
         @Volatile private var bound: PhoneNotificationListener? = null
+
+        /** A reply typed on the computer ("reply" event): sent through the notification's own reply action, if it is still showing. */
+        fun reply(key: String, text: String): Boolean = bound?.replyTo(key, text) ?: false
 
         /** The notification switch was turned on while the listener was already bound (for the phone's music): note the calls in progress. */
         fun seedCalls() { bound?.seedRunningCalls() }
