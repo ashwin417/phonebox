@@ -20,6 +20,13 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     internal Func<FocusedApp?> Focused { get; set; } = AppConsole.FocusedNow;
     internal bool CheckElevation { get; set; } = OperatingSystem.IsWindows();
     internal bool AgentElevated { get; set; } = Environment.IsPrivilegedProcess;
+    /// <summary>The widget's "Ask Siri on the Mac" option: the text goes to Type to Siri instead of the app in front.</summary>
+    internal Func<string, CancellationToken, Task<bool>>? AskSiri { get; set; } =
+#if WINDOWS
+        null;
+#else
+        OperatingSystem.IsMacOS() ? MacAssistant.AskSiriAsync : null;
+#endif
 
     private readonly SemaphoreSlim _typing = new(1, 1);
 
@@ -51,6 +58,12 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
             if (w?.Bool("control") != true) return (403, "typing was turned off");
             var enter = w.Bool("enter") == true;
             ct.ThrowIfCancellationRequested();
+            if (w.Bool("siri") == true)
+            {
+                if (AskSiri is null) return (501, "Ask Siri works only when the computer is a Mac");
+                return await AskSiri(line, ct) ? (200, null)
+                    : (500, "Siri did not come up (is the Mac locked?), or Type to Siri is off: System Settings › Accessibility › Siri");
+            }
             // a trailing space keeps the next dictation from running into this one
             if (!TypeText(enter ? line : line + " ", ct)) return (500, "the computer refused the typing");
             // a cancelled request never presses Enter: that would send or run what the caller gave up on

@@ -10,7 +10,7 @@ namespace PhoneBox.Agent;
 /// (DDC/CI, or KWin's own dimming where a monitor has none). Read and set with <c>busctl --user --json=short</c>, which
 /// every systemd desktop has. Without Plasma (GNOME, another desktop, no session bus) nothing is listed.
 /// </summary>
-internal sealed partial class KdeBrightness(Func<IReadOnlyList<string>, string?> busctl)
+internal sealed partial class KdeBrightness(Func<IReadOnlyList<string>, string?> busctl) : IDisplayBrightness
 {
     private const string Service = "org.kde.ScreenBrightness";
     private const string Root = "/org/kde/ScreenBrightness";

@@ -186,3 +186,21 @@ loses its response, the app reports an unknown result rather than retrying a pos
 - Destructive power actions require an explicit hold/confirmation interaction. Device controls use the actual
   selected device identity. Push-to-talk must restore the previous microphone state after release, disconnect or timeout.
 - Live validation must preserve the user's active work and restore temporary audio changes.
+
+## Mac: Siri, Shortcuts and external monitors
+
+On a Mac the **Mac controls** widget runs these Control Deck kinds (add them under **Settings › Control Deck › Bindings**):
+
+| Kind | Target / Argument / Value | Needs |
+|---|---|---|
+| `siri` | Target: optional question. Empty opens Siri listening on the Mac's microphone; text is typed into Siri's box and sent | **System Settings › Accessibility › Siri › Type to Siri** on, and the agent's Accessibility permission |
+| `mac-shortcut` | Target: the exact name of a shortcut in the Shortcuts app | macOS 12 or later (`shortcuts run`) |
+| `monitor-input` | Target: the monitor ID shown by the Display brightness widget (`m1ddc:1`). Value: the input code, often 15 DisplayPort, 17 HDMI 1, 18 HDMI 2, 27 USB-C | [`m1ddc`](https://github.com/waydabber/m1ddc) (`brew install m1ddc`), Apple silicon, a DDC/CI monitor |
+| `display-profile` | Argument: the layout `displayplacer list` prints on its last line (the quoted `"id:… res:… origin:(…)"` parts). Mirroring joins ids with `+` | [`displayplacer`](https://github.com/jakehilborn/displayplacer) (`brew install displayplacer`) |
+
+The **Display brightness** widget lists external monitors through `m1ddc` too. The built-in display is not DDC/CI and is
+not listed. Some USB-C docks and HDMI ports on M1/M2 Macs do not pass DDC through; the monitor then lists without a level.
+
+**Ask Siri by voice from the phone:** Siri listens to the Mac's microphone, not the phone's. Turn on the Dictation
+widget's **Ask Siri on the Mac instead** option: the phone's speech recognizer turns what you say into text and the agent
+types it into Type to Siri and presses Enter.

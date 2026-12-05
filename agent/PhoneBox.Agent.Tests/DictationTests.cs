@@ -121,4 +121,27 @@ public sealed class DictationTests : IDisposable
         d.TypeText = (_, _) => false;
         Assert.Equal(500, (await d.TypeAsync(null, "p/d", "x", default)).Status);
     }
+
+    [Fact]
+    public async Task AskSiriSendsTheTextToSiriInsteadOfTheAppInFront()
+    {
+        File.WriteAllText(_path, """
+            { "pages": [ { "id": "p", "title": "P", "widgets": [
+                { "id": "s", "type": "dictate", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "control": true, "siri": true } } ] } ] }
+            """);
+        var asked = new List<string>();
+        var dictation = new Dictation(new ConfigStore(_path), NullLogger<Dictation>.Instance)
+        {
+            TypeText = (text, _) => { _typed.Add(text); return true; },
+            SendCombo = combo => { _keys.Add(string.Join("+", combo)); return true; },
+            Focused = () => _focused,
+            AskSiri = (text, _) => { asked.Add(text); return Task.FromResult(true); },
+        };
+        Assert.Equal((200, (string?)null), await dictation.TypeAsync(null, "p/s", "what's the weather\n", default));
+        Assert.Equal(["what's the weather"], asked);
+        Assert.Empty(_typed);
+
+        dictation.AskSiri = null;
+        Assert.Equal(501, (await dictation.TypeAsync(null, "p/s", "hi", default)).Status);
+    }
 }
