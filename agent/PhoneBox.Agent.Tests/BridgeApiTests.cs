@@ -586,6 +586,9 @@ public sealed class BridgeApiTests : IDisposable
     [InlineData("/api/bridge/notification", true)]
     [InlineData("/api/bridge/notification/test", false)]       // the settings page's test button: local only
     [InlineData("/api/bridge/notification/test/x", false)]
+    [InlineData("/api/bridge/file", true)]                   // files: a phone sends one, or fetches one by id
+    [InlineData("/api/bridge/file/0123abcd", true)]
+    [InlineData("/api/files/outbox", false)]                 // the outbox is filled from this computer only
     public void OnlyTheBridgePathsAreOpenOverWifi(string path, bool allowed) =>
         Assert.Equal(allowed, Lan.AllowedOverLan(new PathString(path)));
 

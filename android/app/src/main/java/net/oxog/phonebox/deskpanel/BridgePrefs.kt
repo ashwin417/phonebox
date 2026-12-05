@@ -15,6 +15,13 @@ object BridgePrefs {
         prefs(context).edit().putBoolean("clipboard", on).apply()
     }
 
+    /** Send files to the computer from the Share sheet and save the files it sends in Downloads/PhoneBox. Off until turned on. */
+    fun filesEnabled(context: Context): Boolean = prefs(context).getBoolean("files", false)
+
+    fun setFilesEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("files", on).apply()
+    }
+
     /** The bridge's pieces (Send to Mac entry points, boot start, notification listener) are switched on: set by a sync with a switch on, cleared by the clean-up. */
     fun live(context: Context): Boolean = prefs(context).getBoolean("live", false)
 

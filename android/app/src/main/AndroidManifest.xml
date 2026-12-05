@@ -138,6 +138,27 @@
             </intent-filter>
         </activity>
 
+        <!-- "Send to Mac" for photos, videos and files in the Share sheet. Disabled until Phone bridge › files is on. -->
+        <activity
+            android:name=".SendFilesActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/bridge_send_to_mac"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Opened by the tile and the service's notification button: reads the clipboard while it has focus, sends, closes. -->
         <activity
             android:name=".ReadClipboardActivity"

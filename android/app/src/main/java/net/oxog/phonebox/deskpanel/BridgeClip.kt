@@ -38,6 +38,20 @@ object BridgeClip {
         return text?.takeIf { it.isNotEmpty() }
     }
 
+    /** A file waiting on the computer ("file" event; its text is {"id","name","size","to"}). [to] null: for every phone. */
+    class FileEvent(val id: String, val name: String, val size: Long, val to: String?)
+
+    /** The file of a bridge "file" event's data ({"seq":n,"text":"{…}"}); null for a bad frame or an id that is not plain hex. */
+    fun parseFileEvent(data: String): FileEvent? {
+        val inner = Json(data).parseObject()?.get("text") as? String ?: return null
+        val o = Json(inner).parseObject() ?: return null
+        val id = o["id"] as? String ?: return null
+        if (id.isEmpty() || id.length > 64 || !id.all { it in '0'..'9' || it in 'a'..'f' }) return null
+        val name = (o["name"] as? String)?.takeIf { it.isNotEmpty() } ?: "file"
+        val size = (o["size"] as? Double)?.toLong() ?: -1L
+        return FileEvent(id, name, size, o["to"] as? String)
+    }
+
     /** The body of POST /api/bridge/clipboard. */
     fun requestBody(text: String): String = buildString(text.length + 12) {
         append("{\"text\":\"")

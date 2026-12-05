@@ -180,6 +180,18 @@ class BridgeActivity : Activity() {
             label(getString(R.string.bridge_clipboard_help), 13f, mutedColor),
         ), 16)
 
+        // ---- files both ways
+        add(card(
+            switchRow(getString(R.string.files_switch), BridgePrefs.filesEnabled(this)) { on ->
+                BridgePrefs.setFilesEnabled(this, on)
+                if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                BridgeEntryPoints.update(this) // "Send to Mac" for files in the Share sheet
+                ClipboardService.sync(this)
+            },
+            label(getString(R.string.files_help), 13f, mutedColor),
+        ), 12)
+
         // ---- notifications on the Mac
         restrictedHelp = label(getString(R.string.bridge_restricted_help), 13f, mutedColor)
         appInfoButton = secondaryButton(getString(R.string.bridge_app_info_button)) {

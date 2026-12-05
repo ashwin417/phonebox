@@ -1078,6 +1078,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="bridgeNotifications" data-bind="bridge.notifications" aria-labelledby="bridgeNotificationsLabel"><span></span></label> <span id="bridgeNotificationsLabel" data-i18n="s.bridge.notifications">Show phone notifications on this Mac (calls, messages and the apps you choose on the phone)</span></div>
         <label class="check"><input type="checkbox" id="bridgeCopyCodes" data-bind="bridge.copyCodes"> <span data-i18n="s.bridge.copyCodes">Copy one-time codes from messages to this Mac's clipboard</span></label>
         <div class="row" style="margin-top:8px"><button class="btn sm" id="bridgeTest" onclick="bridgeTest()" data-i18n="s.bridge.test">Send a test notification</button></div>
+        <div class="row" style="margin:12px 0 8px"><label class="switch"><input type="checkbox" id="bridgeFiles" data-bind="bridge.files" aria-labelledby="bridgeFilesLabel"><span></span></label> <span id="bridgeFilesLabel">Send and receive files with the phones (photos, videos, documents, up to 4 GB)</span></div>
+        <div class="field" style="max-width:420px;margin-bottom:8px"><label for="bridgeFilesFolder">Save files from the phones in (empty = Downloads/PhoneBox)</label><input id="bridgeFilesFolder" type="text" data-bind="bridge.filesFolder" placeholder="~/Downloads/PhoneBox" autocomplete="off" spellcheck="false"></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><input type="file" id="bridgeFileInput" multiple><select id="bridgeFileTo" aria-label="Send to"><option value="">Every phone</option></select><button class="btn sm" id="bridgeFileSend" onclick="bridgeSendFiles()">Send to phone</button></div>
+        <p class="hint" id="bridgeFileState" aria-live="polite" style="margin:6px 0 0"></p>
       </div>
 
       <div class="card" data-area="ai">
@@ -4179,9 +4183,32 @@ function renderClaudeAnswers() {
 }
 // the code switch and the test button only mean something while the notification switch is on
 function renderBridge() {
+  bridgeFillPhones();
   const on = !!(cfg.bridge && cfg.bridge.notifications);
   $('bridgeCopyCodes').disabled = !on;
   $('bridgeTest').disabled = !on;
+}
+// Files to the phones: each goes to the local outbox; a phone with "Receive files" on fetches it within seconds
+async function bridgeFillPhones() {
+  const sel = $('bridgeFileTo'); if (!sel || sel.dataset.filled) return;
+  try {
+    const phones = await (await fetch('/api/phones')).json();
+    for (const p of phones) sel.append(h('option', { value: p.id }, p.name || p.model || p.id));
+    sel.dataset.filled = '1';
+  } catch { /* the list stays "Every phone" */ }
+}
+async function bridgeSendFiles() {
+  if (JSON.stringify(cfg) !== saved || !(cfg.bridge && cfg.bridge.files)) { toast('Turn on files and save first', true); return; }
+  const files = [...$('bridgeFileInput').files]; if (!files.length) { toast('Choose a file first', true); return; }
+  const to = $('bridgeFileTo').value, state = $('bridgeFileState');
+  let sent = 0;
+  for (const f of files) {
+    state.textContent = `Sending ${f.name}…`;
+    const r = await fetch(`/api/files/outbox?name=${encodeURIComponent(f.name)}${to ? '&to=' + encodeURIComponent(to) : ''}`, { method: 'POST', body: f });
+    if (r.ok) sent++; else { const j = await r.json().catch(() => ({})); toast(j.error || 'Could not send ' + f.name, true); }
+  }
+  state.textContent = sent ? `${sent} file${sent > 1 ? 's' : ''} waiting for the phone (kept for 30 minutes)` : '';
+  $('bridgeFileInput').value = '';
 }
 // the agent reads the saved settings, so a test of unsaved ones would test the old ones
 async function bridgeTest() {

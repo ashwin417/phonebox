@@ -172,7 +172,7 @@ public sealed class AgentConfig
         workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
         // the bridge switches: the phone's Phone bridge screen follows them (nothing here is a secret). "supported" is what the
         // panel's Phone bridge button waits for: on Windows and Linux there is no bridge, and the screen could only say so.
-        bridge = new { Bridge.Clipboard, Bridge.Notifications, Bridge.CopyCodes, supported = bridgeExists ?? BridgeConfig.PlatformHasBridge },
+        bridge = new { Bridge.Clipboard, Bridge.Notifications, Bridge.CopyCodes, Bridge.Files, supported = bridgeExists ?? BridgeConfig.PlatformHasBridge },
         // Home Assistant dashboard widget: the server's address, which the phone opens itself; the token stays here.
         // Sent only while a page this phone shows has such a widget; with a .local name, its IP addresses to try too (HaAddress).
         homeAssistant = PagesFor(deviceId).SelectMany(p => p.Widgets ?? []).SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w)
@@ -665,6 +665,12 @@ public sealed class BridgeConfig
 
     /// <summary>Put a one-time code found in a message on this computer's clipboard. Does nothing unless <see cref="Notifications"/> is on.</summary>
     public bool CopyCodes { get; set; }
+
+    /// <summary>Send and receive files with the phones (any size up to 4 GiB, both ways). Off by default.</summary>
+    public bool Files { get; set; }
+
+    /// <summary>Where files from the phones are saved; empty is Downloads/PhoneBox in the home folder.</summary>
+    public string FilesFolder { get; set; } = "";
 
     /// <summary>True when codes are really copied: both switches on. Computed, never written to the config file.</summary>
     [JsonIgnore]

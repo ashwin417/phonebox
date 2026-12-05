@@ -34,6 +34,35 @@ internal static class BridgeApi
         // the Settings page's test button; not on the Wi-Fi allow-list (Lan.cs), so only this computer can ask for it
         app.MapPost("/api/bridge/notification/test", (HttpContext ctx) =>
             PostTestNotification(ctx.RequestServices.GetService<NotificationBridge>(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        // files: a phone sends one (the body is the file), fetches one from the outbox, and says it has it
+        // (FileBridge is looked up, not injected: a host without it, like a test's, answers 501 instead of failing every endpoint)
+        app.MapPost("/api/bridge/file", (HttpContext ctx, ConfigStore _) => PostFileAsync(ctx, ctx.RequestServices.GetService<FileBridge>(), () => Authorized(gate, ctx)));
+        app.MapGet("/api/bridge/file/{id}", (string id, HttpContext ctx) =>
+        {
+            if (!Authorized(gate, ctx)) return Results.Json(new { error = "not allowed here" }, statusCode: 403);
+            if (ctx.RequestServices.GetService<FileBridge>() is not { } files) return Results.Json(new { error = "not supported" }, statusCode: 501);
+            if (!files.Enabled) return Results.Json(new { error = "off" }, statusCode: 403);
+            if (files.Find(id, DeviceId(ctx.Request.Headers["X-PhoneBox-Device"])) is not { } item)
+                return Results.Json(new { error = "no such file" }, statusCode: 404);
+            ctx.Response.Headers["X-PhoneBox-File-Name"] = Uri.EscapeDataString(item.Name);
+            return Results.File(item.Path, "application/octet-stream", enableRangeProcessing: true);
+        });
+        // the Settings page's file picker (or a local script: curl --data-binary @photo.jpg "http://127.0.0.1:8765/api/files/outbox?name=photo.jpg");
+        // outside /api/bridge and not on the Wi-Fi allow-list, so only this computer can reach it
+        app.MapPost("/api/files/outbox", async (string? name, string? to, HttpContext ctx) =>
+        {
+            if (ctx.RequestServices.GetService<FileBridge>() is not { } files) return Results.Json(new { error = "not supported" }, statusCode: 501);
+            if (!files.Enabled) return Results.Json(new { error = "Send and receive files is off: turn it on and save first" }, statusCode: 403);
+            if (ctx.Request.ContentLength > FileBridge.MaxBytes) return Results.Json(new { error = "too large" }, statusCode: 413);
+            AllowLargeBody(ctx);
+            var item = await files.QueueAsync(name, to, ctx.Request.Body, ctx.RequestAborted);
+            return item is null ? Results.Json(new { error = "the file could not be queued" }, statusCode: 500)
+                : Results.Ok(new { item.Id, item.Name, item.Size, item.To });
+        });
+        app.MapGet("/api/files/outbox", (HttpContext ctx) =>
+            Results.Json((ctx.RequestServices.GetService<FileBridge>()?.Outbox() ?? []).Select(f => new { f.Id, f.Name, f.Size, f.To, f.AtMs })));
+        app.MapDelete("/api/files/outbox/{id}", (string id, HttpContext ctx) =>
+            ctx.RequestServices.GetService<FileBridge>()?.Remove(id) == true ? Results.Ok(new { ok = true }) : Results.Json(new { error = "no such file" }, statusCode: 404));
         app.MapGet("/api/bridge/stream", async (HttpContext ctx, ConfigStore cfg, BridgeStream bridge, IHostApplicationLifetime life) =>
         {
             // what the request came with, so the open stream can be checked again with exactly that (see StreamAsync)
@@ -41,11 +70,36 @@ internal static class BridgeApi
                 ctx.Request.Path, ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString());
             bool StillAuthorized() => gate.PhoneAllowed(port, https, method, path, origin, key);
             if (!StillAuthorized()) return Results.Json(new { error = "not allowed here" }, statusCode: 403);
-            if (ctx.RequestServices.GetService<ClipboardBridge>() is null) return Results.Json(new { error = "not supported on this system" }, statusCode: 501);
+            // the stream carries clipboard text (macOS only) and file notices (every system)
+            if (ctx.RequestServices.GetService<ClipboardBridge>() is null && !cfg.Get().Bridge.Files)
+                return Results.Json(new { error = "not supported on this system" }, statusCode: 501);
             if (!StreamAllowed(cfg)) return Results.Json(new { error = "off" }, statusCode: 403);
             await StreamAsync(ctx, cfg, bridge, StillAuthorized, life.ApplicationStopping);
             return Results.Empty;
         });
+    }
+
+    /// <summary>POST /api/bridge/file?name=…: the phone's file, streamed to the received-files folder.</summary>
+    public static async Task<IResult> PostFileAsync(HttpContext ctx, FileBridge? files, Func<bool> authorized)
+    {
+        if (!authorized()) return Results.Json(new { error = "not allowed here" }, statusCode: 403);
+        if (files is null) return Results.Json(new { error = "not supported" }, statusCode: 501);
+        if (!files.Enabled) return Results.Json(new { error = "off" }, statusCode: 403);
+        if (ctx.Request.ContentLength > FileBridge.MaxBytes) return Results.Json(new { error = "too large" }, statusCode: 413);
+        AllowLargeBody(ctx);
+        var (path, status, error) = await files.ReceiveAsync(ctx.Request.Query["name"], ctx.Request.ContentLength, ctx.Request.Body, ctx.RequestAborted);
+        if (path is null) return Results.Json(new { error }, statusCode: status);
+        // on a Mac, a notification says it arrived (the name only, not where it is: the folder is the owner's own)
+        if (ctx.RequestServices.GetService<IMacNotifier>() is { } notifier)
+            _ = notifier.PostAsync("File from your phone", "", Path.GetFileName(path) + " is in " + Path.GetFileName(files.InboxFolder), null, null, CancellationToken.None);
+        return Results.Ok(new { ok = true, name = Path.GetFileName(path) });
+    }
+
+    /// <summary>Lifts Kestrel's 30 MB body limit for a file request, which is checked against <see cref="FileBridge.MaxBytes"/> as it is read.</summary>
+    private static void AllowLargeBody(HttpContext ctx)
+    {
+        if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = FileBridge.MaxBytes;
     }
 
     public static async Task<IResult> PostNotificationAsync(HttpContext ctx, NotificationBridge? bridge, Func<bool> authorized)
@@ -189,8 +243,8 @@ internal static class BridgeApi
         header.Count == 1 && header[0] is { Length: > 0 and <= 19 } value
         && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
-    /// <summary>The bridge stream follows the clipboard switch: when it is off a new connection is refused and an open one ends.</summary>
-    public static bool StreamAllowed(ConfigStore config) => config.Get().Bridge.Clipboard;
+    /// <summary>The bridge stream follows the clipboard and files switches: when both are off a new connection is refused and an open one ends.</summary>
+    public static bool StreamAllowed(ConfigStore config) => config.Get().Bridge.Clipboard || config.Get().Bridge.Files;
 
     /// <summary>How often an open stream looks at the switch and the phone's key on its own, apart from every pass of its loop.</summary>
     private const int SwitchCheckMs = 500;
