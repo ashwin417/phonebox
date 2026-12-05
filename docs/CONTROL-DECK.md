@@ -204,3 +204,17 @@ not listed. Some USB-C docks and HDMI ports on M1/M2 Macs do not pass DDC throug
 **Ask Siri by voice from the phone:** Siri listens to the Mac's microphone, not the phone's. Turn on the Dictation
 widget's **Ask Siri on the Mac instead** option: the phone's speech recognizer turns what you say into text and the agent
 types it into Type to Siri and presses Enter.
+
+### Mac lock, sleep and display off
+
+`mac-lock`, `mac-sleep` and `mac-display-off` (no target) lock the screen, put the Mac to sleep or turn the display off.
+They appear in the **Mac controls** widget. Lock presses Control-Command-Q (the agent's Accessibility permission) and
+falls back to turning the display off.
+
+### Presence: lock when your phone leaves
+
+**Settings › Phone bridge › Presence**: name a phone (from Settings › Phones). While that phone's Phone bridge is
+connected (clipboard or files on, on both sides) it counts as here; once it has been gone for the time you set (60 s by
+default), the Mac locks, once. When it comes back, the display wakes (you still unlock with Touch ID or your password).
+A phone that leaves the Wi-Fi or whose PhoneBox service Android stops counts as gone, so set PhoneBox's battery use to
+Unrestricted on the phone.

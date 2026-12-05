@@ -101,6 +101,14 @@ builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton<StockService>();
 // Phone bridge (macOS only): clipboard sharing with the paired phone. Every switch is off until Settings turns it on.
 builder.Services.AddSingleton<BridgeStream>();
+// presence: lock the computer when a chosen phone's bridge connection has been gone for a while (Mac only for now)
+builder.Services.AddSingleton(sp => new PresenceMonitor(sp.GetRequiredService<ConfigStore>(), sp.GetRequiredService<ILogger<PresenceMonitor>>(),
+#if WINDOWS
+    null, null));
+#else
+    OperatingSystem.IsMacOS() ? MacPower.Lock : null, OperatingSystem.IsMacOS() ? MacPower.Wake : null));
+#endif
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PresenceMonitor>());
 #if !WINDOWS
 if (OperatingSystem.IsMacOS())
 {
